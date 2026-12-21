@@ -3,21 +3,25 @@ declare(strict_types=1);
 final class Checkout {
  public function __construct(private Backend $backend,private Catalog $catalog,private CheckoutStore $store,private array $config) {}
  public static function owner(): string { return hash('sha256',$_SESSION['guest_id'].'|'.($_SESSION['user']['id']??'guest')); }
- private function checkCollection(array $payload): void {
-  if(!empty($payload['isDelivery'])) throw new InvalidArgumentException('Orders are now collection only. Please start a new collection checkout or contact the restaurant if payment has already been authorised.');
-  if(($payload['totalAmount']??0)<500) throw new InvalidArgumentException('The minimum collection order is £5. Please add more items to your basket.');
+ private function checkOrder(array $payload): void {
+  if(!empty($payload['isDelivery']) && trim((string)($payload['deliveryAddress']??''))==='') throw new InvalidArgumentException('Enter a delivery address.');
+  if(empty($payload['isDelivery']) && ($payload['subtotalAmount']??$payload['totalAmount']??0)<500) throw new InvalidArgumentException('The minimum collection order is £5. Please add more items to your basket.');
  }
- public function prepare(string $method,string $name,string $address): string {
+ public function prepare(string $method,string $name,string $mode,string $address): string {
   if(!in_array($method,['cash','card'],true)) throw new InvalidArgumentException('Choose a payment method.');
+  if(!in_array($mode,['collection','delivery'],true)) throw new InvalidArgumentException('Choose collection or delivery.');
   if(!$_SESSION['basket']) throw new InvalidArgumentException('Your basket is empty.');
+  $isDelivery=$mode==='delivery';
+  $address=trim($address);
+  if($isDelivery && $address==='') throw new InvalidArgumentException('Enter a delivery address.');
+  if(!$isDelivery) $address='';
   if(!empty($_SESSION['pending_checkout'])) {
    $old=$this->store->get($_SESSION['pending_checkout'],self::owner());
-   if($old['state']==='draft' && (!empty($old['payload']['isDelivery']) || $old['payload']['totalAmount']<500)) { $this->cancelDraft($old['id']); }
-   elseif($old['state']!=='complete') {
-    $this->checkCollection($old['payload']);
-    $matches=$old['payload']['paymentMethod']===$method && $old['payload']['collectionName']===$name && $old['payload']['items']===array_values($_SESSION['basket']);
+   if($old['state']!=='complete') {
+    $this->checkOrder($old['payload']);
+    $matches=$old['payload']['paymentMethod']===$method && $old['payload']['collectionName']===$name && (bool)($old['payload']['isDelivery']??false)===$isDelivery && (string)($old['payload']['deliveryAddress']??'')===$address && $old['payload']['items']===array_values($_SESSION['basket']);
     if(!$matches && $old['state']==='draft') $this->cancelDraft($old['id']);
-    elseif(!$matches) throw new InvalidArgumentException('A payment is already in progress for your previous details. Restore those items, collection name and payment method to retry, or contact the restaurant before starting another order.');
+    elseif(!$matches) throw new InvalidArgumentException('A payment is already in progress for your previous order details. Finish or contact the restaurant before starting another order.');
     else return $old['id'];
    }
   }
@@ -26,12 +30,16 @@ final class Checkout {
   if(isset($restaurant['is_open']) && !RestaurantHours::isOpen($restaurant) && !$isPreorder) throw new InvalidArgumentException('The restaurant is currently closed for orders. Choose Pre-order to order for the next opening.');
   $lines=Basket::reprice($this->catalog);
   if(Basket::total($lines)!==Basket::total($_SESSION['basket'])) { $_SESSION['basket']=$lines; throw new InvalidArgumentException('Menu prices have changed. Please review your updated basket before continuing.'); }
-  if(trim($name)==='') throw new InvalidArgumentException('Enter a collection name.');
+  if(trim($name)==='') throw new InvalidArgumentException('Enter a name for your order.');
   $_SESSION['collection_name']=$name;
-  $total=Basket::total($lines);
-  $payload=['items'=>array_values($lines),'totalAmount'=>$total,'currency'=>'gbp','isDelivery'=>false,'deliveryAddress'=>null,'collectionName'=>$name,'paymentMethod'=>$method,'guestUserId'=>empty($_SESSION['user'])?$_SESSION['guest_id']:null];
+  $_SESSION['mode']=$mode; $_SESSION['delivery_address']=$address;
+  $subtotal=Basket::total($lines);
+  $deliveryFee=$isDelivery && $subtotal<1500?min(595,1500-$subtotal):0;
+  $discountAmount=!$isDelivery && $method==='cash' && $subtotal>2000?(int)round($subtotal*0.10):0;
+  $total=$subtotal+$deliveryFee-$discountAmount;
+  $payload=['items'=>array_values($lines),'subtotalAmount'=>$subtotal,'deliveryFee'=>$deliveryFee,'discountAmount'=>$discountAmount,'totalAmount'=>$total,'currency'=>'gbp','isDelivery'=>$isDelivery,'deliveryAddress'=>$isDelivery?$address:null,'collectionName'=>$name,'paymentMethod'=>$method,'guestUserId'=>empty($_SESSION['user'])?$_SESSION['guest_id']:null];
   if($isPreorder) { $payload['isPreorder']=true; $payload['scheduledFor']=RestaurantHours::nextOpening()->format(DateTimeInterface::ATOM); }
-  $this->checkCollection($payload);
+  $this->checkOrder($payload);
   $id=bin2hex(random_bytes(24)); $this->store->create($id,self::owner(),$payload); $_SESSION['pending_checkout']=$id;
   return $id;
  }
@@ -43,13 +51,13 @@ final class Checkout {
  public function attempt(string $id): array { return $this->store->get($id,self::owner()); }
  public function beginPayment(string $id): array {
   $a=$this->attempt($id);
-  $this->checkCollection($a['payload']);
+  $this->checkOrder($a['payload']);
   if($a['state']==='cancelled') throw new InvalidArgumentException('This checkout was cancelled.');
   if($a['payload']['paymentMethod']!=='card') throw new InvalidArgumentException('This order uses cash.');
   if($a['payment']) return $a['payment'];
   if(!$this->store->transition($id,'draft','creating')) throw new ServiceException('Payment setup is awaiting reconciliation. Please contact the restaurant before trying again.');
   try {
-   $p=$this->backend->call('/payments/sheet','POST',['amount'=>$a['payload']['totalAmount'],'currency'=>'gbp','metadata'=>['orderType'=>'collection','webCheckoutId'=>$id]]);
+   $p=$this->backend->call('/payments/sheet','POST',['amount'=>$a['payload']['totalAmount'],'currency'=>'gbp','metadata'=>['orderType'=>empty($a['payload']['isDelivery'])?'collection':'delivery','webCheckoutId'=>$id]]);
    $secret=$p['paymentIntent']??$p['client_secret']??$p['clientSecret']??'';
    $key=$p['publishableKey']??'';
    if(!preg_match('/^pi_[A-Za-z0-9]+_secret_[A-Za-z0-9]+$/',$secret) || !str_starts_with($key,'pk_')) throw new ServiceException('The payment service is not configured correctly. Please contact the restaurant.');
@@ -74,7 +82,7 @@ final class Checkout {
  public function submit(string $id): string {
   $a=$this->attempt($id);
   if($a['state']==='complete') return $this->finish($id,$a['order_id'],$a['payload']);
-  $this->checkCollection($a['payload']);
+  $this->checkOrder($a['payload']);
   if($a['state']==='cancelled') throw new InvalidArgumentException('This checkout was cancelled.');
   if(in_array($a['state'],['sending','uncertain','creating'],true)) {
    // Existing Lambda has no idempotency key. Never replay an ambiguous order POST.

@@ -13,5 +13,5 @@ return [
  'user_pool' => getenv('COGNITO_USER_POOL_ID') ?: 'eu-west-2_K6NFq22vD',
  'client_id' => getenv('COGNITO_CLIENT_ID') ?: '7rmf8lgr51dv0p7thauov6kbo9',
  'secure_cookie' => getenv('APP_HTTPS') === '1' || (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off'),
- 'store' => getenv('PALACE_STORAGE_PATH') ?: dirname(__DIR__) . '/var',
+ 'store' => getenv('PALACE_STORAGE_PATH') ?: dirname(__DIR__) . '/storage',
 ];

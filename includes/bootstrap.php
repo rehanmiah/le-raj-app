@@ -7,14 +7,22 @@ ini_set('session.use_strict_mode', '1');
 ini_set('session.use_only_cookies', '1');
 session_name('palace_session');
 session_set_cookie_params(['lifetime'=>0,'path'=>'/','secure'=>$config['secure_cookie'],'httponly'=>true,'samesite'=>'Lax']);
+$sessionPath = rtrim($config['store'], DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR . 'sessions';
+if (!is_dir($sessionPath) && !mkdir($sessionPath, 0700, true) && !is_dir($sessionPath)) {
+    throw new RuntimeException('Session storage is unavailable.');
+}
+if (!is_writable($sessionPath)) {
+    throw new RuntimeException('Session storage is not writable.');
+}
+session_save_path($sessionPath);
 session_start();
 if (isset($_SESSION['last_seen']) && $_SESSION['last_seen'] < time() - 7200) { $_SESSION = []; session_regenerate_id(true); }
 $_SESSION['last_seen'] = time();
 $_SESSION['csrf'] ??= bin2hex(random_bytes(32));
 $_SESSION['guest_id'] ??= uuid();
 $_SESSION['basket'] ??= [];
-$_SESSION['mode'] = 'collection';
-unset($_SESSION['delivery_address']);
+$_SESSION['mode'] ??= 'collection';
+$_SESSION['delivery_address'] ??= '';
 header('Cache-Control: no-store');
 header('X-Content-Type-Options: nosniff');
 header('Referrer-Policy: strict-origin-when-cross-origin');

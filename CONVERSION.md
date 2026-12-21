@@ -28,7 +28,7 @@ PHP syntax checks were run after the backend/account implementation, screen impl
 
 ## Preserved commercial behaviour
 
-The source's active `components/CartScreen.web.tsx` explicitly sets `total = subtotal`. This conversion preserves that total: no extra delivery fee and no collection discount. Although restaurant settings contain fee/discount values and the home screen advertises a £15 minimum, the active source web checkout does not apply those values or enforce that minimum. They have not silently been introduced here. A future change should agree the charging policy and enforce it on the authoritative backend as well.
+Checkout applies the agreed delivery and collection promotions: delivery is free at £15 or more, and below £15 the delivery fee is the lesser of £5.95 or the amount needed to bring the subtotal to £15. Cash collection orders over £20 receive a 10% discount. The PHP checkout recalculates these amounts from fresh menu prices before payment or order submission.
 
 Unlike the source browser code, PHP checks live availability, uses fresh menu prices at checkout, asks for review if the total changes, and never trusts a client-supplied amount. A draft checkout can be cancelled to edit the order before payment starts. Once an intent has been created, the user finishes that checkout or contacts support, avoiding orphaned authorisations and accidental duplicate orders.
 
@@ -56,9 +56,9 @@ Chilli buttons cycle Regular → Hot → Xtra Hot → Regular and update existin
 
 Vanilla JavaScript submits CSRF-protected forms with fetch and replaces only the affected dish card (or the relevant basket/option contents). There is no page navigation/reload. Menu filters, carousel position and scroll position are preserved. PHP remains authoritative for prices and basket quantities.
 
-## Collection-only update (13 September 2026)
+## Collection and delivery checkout
 
-This supersedes the original delivery/minimum behaviour described above: all new orders are collection-only and the £5 minimum is enforced in PHP before payment creation and order submission. Existing delivery-mode sessions are reset to collection; submitted delivery parameters are ignored, and legacy delivery checkouts cannot be paid/submitted. Historical order details remain accurate. Preparation time displays 30–35 minutes and opening hours display 5pm–10pm; order availability continues to respect the live backend `is_open` flag.
+Checkout supports collection and delivery. Collection orders have a £5 minimum. Delivery is free at £15 or more; below £15, the fee is the lesser of £5.95 or the amount needed to bring the subtotal to £15. Cash collection orders with a subtotal above £20 receive a 10% discount. The server recalculates these amounts from fresh menu prices before creating a payment or submitting a cash order. Delivery requires a full address. Preparation time displays 20–30 minutes for collection and 45 minutes–1 hour for delivery; opening hours display 5pm–10pm.
 
 ### Inline checkout payment
 Checkout displays Stripe's deferred Payment Element on the same page. Cash submits directly to order confirmation; card prepares the server snapshot only on Review and pay, authorises through Stripe, then posts to the existing server verification and order submission action. The payment route remains for bank redirects and recovery. The inline preview reads the tenant's publishable key from SSM on the PHP server; the API uses that tenant's secret key. Existing attempts with changed details cannot silently submit stale order snapshots. No real charge or order was made during verification.

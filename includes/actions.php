@@ -5,7 +5,7 @@ if($_SERVER['REQUEST_METHOD']==='POST') {
   checkCsrf(); $action=input('action',40);
   switch($action) {
    case 'mode':
-    $mode=input('mode'); if($mode!=='collection') throw new InvalidArgumentException('Invalid order type.');
+    $mode=input('mode'); if(!in_array($mode,['collection','delivery'],true)) throw new InvalidArgumentException('Choose collection or delivery.');
     $_SESSION['mode']=$mode; redirect(in_array($page,['home','menu','basket','checkout'],true)?$page:'home');
    case 'login':
     $password=$_POST['password']??''; if(!is_string($password)||strlen($password)>128||$password==='') throw new InvalidArgumentException('Enter your password.');
@@ -47,7 +47,7 @@ if($_SERVER['REQUEST_METHOD']==='POST') {
    case 'add': Basket::add($catalog,input('id'),input('option'),filter_var(input('spice'),FILTER_VALIDATE_INT)!==false?(int)input('spice'): -1,(int)input('quantity')); $_SESSION['flash']='Added to your basket.'; redirect('menu',['category'=>input('category')]);
    case 'quantity': $key=input('key'); $qty=filter_var(input('quantity'),FILTER_VALIDATE_INT); if($qty===false||$qty<0||$qty>50) throw new InvalidArgumentException('Choose a quantity from 0 to 50.'); if(isset($_SESSION['basket'][$key])) { if($qty===0) unset($_SESSION['basket'][$key]); else $_SESSION['basket'][$key]['quantity']=$qty; } redirect('basket');
    case 'clear': $_SESSION['basket']=[]; redirect('basket');
-   case 'checkout': $checkout=new Checkout($backend,$catalog,new CheckoutStore($config['store']),$config); $id=$checkout->prepare(input('payment'),input('collectionName'),''); if(input('payment')==='cash') { $order=$checkout->submit($id); redirect('order-confirmation',['id'=>$order]); } redirect('payment',['id'=>$id]);
+   case 'checkout': $checkout=new Checkout($backend,$catalog,new CheckoutStore($config['store']),$config); $id=$checkout->prepare(input('payment'),input('collectionName'),input('mode'),input('deliveryAddress')); if(input('payment')==='cash') { $order=$checkout->submit($id); redirect('order-confirmation',['id'=>$order]); } redirect('payment',['id'=>$id]);
    case 'cancel-checkout': $checkout=new Checkout($backend,$catalog,new CheckoutStore($config['store']),$config); $checkout->cancelDraft(input('id')); redirect('checkout');
    case 'place-order': $checkout=new Checkout($backend,$catalog,new CheckoutStore($config['store']),$config); $id=$checkout->submit(input('id')); redirect('order-confirmation',['id'=>$id]);
    default: http_response_code(400); throw new InvalidArgumentException('Unknown form action.');

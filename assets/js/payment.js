@@ -19,7 +19,7 @@ if (checkoutRoot) {
       if (!response.ok) throw new Error(data.error || 'Payment setup failed.');
       stripe = Stripe(data.publishableKey);
       elements = stripe.elements({clientSecret: data.clientSecret, appearance: {theme: 'stripe'}});
-      elements.create('payment').mount('#payment-element');
+      elements.create('payment', {wallets: {link: 'never'}}).mount('#payment-element');
       loadButton.hidden = true;
       payButton.hidden = false;
     } catch (error) { errorBox.textContent = error.message; loadButton.disabled = false; }
@@ -59,16 +59,17 @@ function mountInlineCheckout() {
     const card = form.querySelector('[name="payment"]:checked').value === 'card';
     fields.hidden = !card;
     errorBox.textContent = '';
+    if (elements) elements.update({amount:Number(root.dataset.amount)});
     if (card && !elements) {
       try {
         if (typeof Stripe !== 'function') throw new Error('Card fields could not load. Please reload or choose cash.');
         stripe = Stripe(root.dataset.key);
         elements = stripe.elements({mode:'payment', amount:Number(root.dataset.amount), currency:'gbp', captureMethod:'manual', paymentMethodTypes:['card']});
-        elements.create('payment').mount('#inline-payment-element');
+        elements.create('payment', {wallets: {link: 'never'}}).mount('#inline-payment-element');
       } catch(error) { errorBox.textContent = error.message; }
     }
   }
-  form.addEventListener('change', event => { if(event.target.name === 'payment') showMethod(); });
+  form.addEventListener('change', event => { if(event.target.name === 'payment' || event.target.name === 'mode') showMethod(); });
   form.addEventListener('submit', async event => {
     if (busy) { event.preventDefault(); return; }
     if (form.querySelector('[name="payment"]:checked').value === 'cash') {

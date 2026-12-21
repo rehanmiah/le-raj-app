@@ -16,7 +16,42 @@ document.addEventListener('click', event => { if (drawer && !drawer.contains(eve
 document.addEventListener('keydown', event => { if (event.key === 'Escape' && drawer?.open) { drawer.open = false; drawer.querySelector('summary').focus(); } });
 document.addEventListener('change', event => {
   if (event.target.matches('#saved-address') && event.target.value) document.querySelector('[name="deliveryAddress"]').value = event.target.value;
+  if (event.target.matches('#inline-checkout [name="mode"], #inline-checkout [name="payment"]')) updateCheckoutPricing();
 });
+function updateCheckoutPricing() {
+  const root = document.querySelector('#inline-checkout');
+  const form = root?.querySelector('form');
+  if (!root || !form) return;
+  const subtotal = Number(root.dataset.subtotal || 0);
+  const mode = form.querySelector('[name="mode"]:checked')?.value || 'collection';
+  const payment = form.querySelector('[name="payment"]:checked')?.value || 'card';
+  const delivery = mode === 'delivery';
+  const deliveryFee = delivery && subtotal < 1500 ? Math.min(595, 1500 - subtotal) : 0;
+  const discount = !delivery && payment === 'cash' && subtotal > 2000 ? Math.round(subtotal * 0.10) : 0;
+  const total = subtotal + deliveryFee - discount;
+  const formatMoney = value => new Intl.NumberFormat('en-GB', {style:'currency', currency:'GBP'}).format(value / 100);
+  const addressFields = document.querySelector('#delivery-address-fields');
+  const addressInput = document.querySelector('#delivery-address');
+  if (addressFields) addressFields.hidden = !delivery;
+  if (addressInput) addressInput.required = delivery;
+  const feeRow = document.querySelector('#delivery-fee-row');
+  if (feeRow) feeRow.hidden = !delivery;
+  const feeValue = document.querySelector('#delivery-fee-value');
+  if (feeValue) feeValue.textContent = deliveryFee ? formatMoney(deliveryFee) : 'Free';
+  const discountRow = document.querySelector('#cash-discount-row');
+  if (discountRow) discountRow.hidden = discount === 0;
+  const discountValue = document.querySelector('#cash-discount-value');
+  if (discountValue) discountValue.textContent = '−' + formatMoney(discount);
+  const note = document.querySelector('#cash-discount-note');
+  if (note) note.hidden = discount === 0;
+  const totalValue = document.querySelector('#checkout-total');
+  if (totalValue) totalValue.textContent = formatMoney(total);
+  root.dataset.amount = String(total);
+  const submit = form.querySelector('#checkout-submit');
+  if (submit) submit.textContent = (payment === 'cash' ? 'Place cash order' : 'Review and pay') + ' · ' + formatMoney(total);
+}
+updateCheckoutPricing();
+document.addEventListener('checkout:updated', updateCheckoutPricing);
 
 // Progressive enhancement: PHP still owns all quantities, spice choices and HTML.
 // These forms also work as regular POST/redirect requests without JavaScript.

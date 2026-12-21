@@ -1,5 +1,5 @@
 </main>
-<footer class="site-footer">LE RAJ · 133 Milne Park East, New Addington, Croydon CR0 0BF<br><a href="tel:01689847744">01689 847744</a><p>Collection or Delivery · Free delivery on orders above £15; £5.95 fee on orders £15 or less<br>Collection approx. 20–30 mins · Delivery approx. 45 mins–1 hour · Open 5pm–10pm</p><p>Food allergies? Please speak to us before ordering.</p></footer>
+<footer class="site-footer">LE RAJ · 133 Milne Park East, New Addington, Croydon CR0 0BF<br><a href="tel:01689847744">01689 847744</a><p>Collection or Delivery · Free delivery at £15 or more; delivery fee up to £5.95, capped so the order total stays at £15<br>Collection approx. 20–30 mins · Delivery approx. 45 mins–1 hour · Open 5pm–10pm</p><p>Food allergies? Please speak to us before ordering.</p></footer>
 <nav class="bottom-nav" aria-label="Main navigation">
 <?php foreach(['home'=>'Home','menu'=>'Menu','profile'=>'Profile'] as $key=>$label): ?>
 <a href="<?= e(url($key)) ?>" <?= $page===$key?'aria-current="page"':'' ?>>
