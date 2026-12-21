@@ -1,0 +1,15 @@
+# Add to an existing HTTPS virtual host with PHP 8.2 configured.
+DocumentRoot /srv/palace/php-app/public
+<Directory /srv/palace/php-app/public>
+    Options -Indexes +FollowSymLinks
+    AllowOverride All
+    Require all granted
+</Directory>
+Alias /assets /srv/palace/php-app/assets
+<Directory /srv/palace/php-app/assets>
+    Options -Indexes
+    Require all granted
+    <FilesMatch "\.(php|phtml|phar)$">
+        Require all denied
+    </FilesMatch>
+</Directory>

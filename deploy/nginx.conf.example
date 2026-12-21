@@ -1,0 +1,25 @@
+# Include inside an HTTPS server block. Replace /srv/palace/php-app and the FPM socket.
+# Serve ONLY public/. Never serve the workspace or original-expo/.
+root /srv/palace/php-app/public;
+index index.php;
+client_max_body_size 64k;
+location = / { try_files /index.php =404; }
+location = /index.php {
+    include fastcgi_params;
+    fastcgi_param SCRIPT_FILENAME $document_root/index.php;
+    fastcgi_param HTTPS on;
+    fastcgi_pass unix:/run/php/php8.2-fpm.sock;
+}
+location = /api/payment.php {
+    include fastcgi_params;
+    fastcgi_param SCRIPT_FILENAME $document_root/api/payment.php;
+    fastcgi_param HTTPS on;
+    fastcgi_pass unix:/run/php/php8.2-fpm.sock;
+}
+location /assets/ {
+    alias /srv/palace/php-app/assets/;
+    add_header X-Content-Type-Options nosniff;
+    expires 1d;
+}
+location ~ /\. { deny all; }
+location / { return 404; }

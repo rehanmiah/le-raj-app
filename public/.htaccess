@@ -1,0 +1,6 @@
+Options -Indexes +FollowSymLinks
+DirectoryIndex index.php
+<FilesMatch "^(router\.php|\.)">
+    Require all denied
+</FilesMatch>
+# Apache must have DocumentRoot set to php-app/public.
